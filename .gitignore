@@ -1,0 +1,46 @@
+# ─── Vertrauliche Daten & lokale Konfiguration ───────────────────────────────
+.env
+.env.local
+*.env
+
+# ─── Dokumente (vertraulich – niemals ins Repo!) ─────────────────────────────
+docs/*
+!docs/.gitkeep
+
+# ─── Persistente Laufzeit-Daten ──────────────────────────────────────────────
+data/chroma/
+data/ollama/
+data/webui/
+data/open-webui/
+
+# ─── macOS ───────────────────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+
+# ─── Claude Code ─────────────────────────────────────────────────────────────
+.claude/
+
+# ─── Python ──────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+*.log
+
+# ─── Excel Lock-Files ────────────────────────────────────────────────────────
+~$*
+
+# ─── Temporäre Dateien ───────────────────────────────────────────────────────
+*.tmp
+*.bak
+*.swp
+*~

@@ -1,0 +1,124 @@
+version: "3.9"
+
+services:
+
+  # ── Ollama ─────────────────────────────────────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: techsales-ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ${OLLAMA_DATA_PATH:-./data/ollama}:/root/.ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 10s
+
+  # ── ChromaDB ───────────────────────────────────────────────────────────────
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: techsales-chroma
+    ports:
+      - "${CHROMA_PORT:-8000}:8000"
+    volumes:
+      - ${CHROMA_DATA_PATH:-./data/chroma}:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "grep", "-q", "1F40", "/proc/net/tcp"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 10s
+
+  # ── RAG API ────────────────────────────────────────────────────────────────
+  rag-api:
+    build:
+      context: ./rag-service
+      dockerfile: Dockerfile
+    container_name: techsales-rag-api
+    ports:
+      - "${RAG_API_PORT:-8001}:8001"
+    volumes:
+      - ${DOCS_PATH:-./docs}:/docs:ro
+    environment:
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+      - OLLAMA_HOST=ollama
+      - OLLAMA_PORT=11434
+      - EMBED_MODEL=${EMBED_MODEL:-nomic-embed-text}
+      - LLM_MODEL=${LLM_MODEL:-llama3}
+      - DOCS_PATH=/docs
+    depends_on:
+      chromadb:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Folder Watcher ─────────────────────────────────────────────────────────
+  watcher:
+    build:
+      context: ./rag-service
+      dockerfile: Dockerfile
+    container_name: techsales-watcher
+    command: ["python", "watcher.py"]
+    volumes:
+      - ${DOCS_PATH:-./docs}:/docs:ro
+    environment:
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+      - OLLAMA_HOST=ollama
+      - OLLAMA_PORT=11434
+      - EMBED_MODEL=${EMBED_MODEL:-nomic-embed-text}
+      - DOCS_PATH=/docs
+    depends_on:
+      chromadb:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Open WebUI ─────────────────────────────────────────────────────────────
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: techsales-webui
+    ports:
+      - "${WEBUI_PORT:-3000}:8080"
+    volumes:
+      - ${WEBUI_DATA_PATH:-./data/webui}:/app/backend/data
+    environment:
+      - OLLAMA_BASE_URL=http://techsales-ollama:11434
+      - OPENAI_API_BASE_URLS=http://techsales-rag-api:8001/v1
+      - OPENAI_API_KEYS=techsales
+      - WEBUI_AUTH=False
+      - DEFAULT_MODELS=techsales-rag
+    depends_on:
+      - rag-api
+      - ollama
+    restart: unless-stopped
+
+  # ── MCP Server ─────────────────────────────────────────────────────────────
+  mcp-server:
+    build:
+      context: ./mcp-server
+      dockerfile: Dockerfile
+    container_name: techsales-mcp
+    ports:
+      - "${MCP_PORT:-8088}:8088"
+    environment:
+      - RAG_API_URL=http://rag-api:8001
+      - MCP_PORT=8088
+    depends_on:
+      - rag-api
+    restart: unless-stopped
+
+networks:
+  default:
+    name: techsales-rag-net
